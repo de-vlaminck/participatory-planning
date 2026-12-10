@@ -15,7 +15,6 @@
 
 import { HUDSubBar } from "../hud-sub-bar";
 import { NewPlanModal } from "../dialogs/new-plan";
-import { Submission } from "../dialogs/submission";
 import { ToolbarButton, GridButton, ToolkitButton } from "../hud-button";
 import { useAccessorValue } from "../../arcgis/hooks/useAccessorValue";
 import { ComponentProps, PropsWithChildren, Suspense, useEffect, useMemo, useRef } from "react";
@@ -36,6 +35,31 @@ import { GraphicsLayer, useGraphicsContext } from "../../arcgis/components/graph
 import { useSettingsQueryOptions } from "../../scene/settings";
 import Polygon from "@arcgis/core/geometry/Polygon";
 import SpatialReference from "@arcgis/core/geometry/SpatialReference";
+import Point from "@arcgis/core/geometry/Point";
+import FeatureLayer from "@arcgis/core/layers/FeatureLayer.js";
+import * as geodesicBufferOperator from "@arcgis/core/geometry/operators/geodesicBufferOperator";
+import * as intersectsOperator from "@arcgis/core/geometry/operators/intersectsOperator";
+
+const buildingFootprintsCache = new WeakMap<
+  FeatureLayer,
+  Map<string, Promise<Polygon[]>>
+>();
+const visibleTreeSpecies = new Set([
+  "ulmus",
+  "abies",
+  "tilia",
+  "juglans",
+  "crataegus",
+  "aesculus",
+  "larix",
+  "pinus",
+  "acer",
+  "picea",
+  "betula",
+  "juniperus",
+  "amelanchier",
+  "quercus",
+]);
 
 export function Toolbar(props: { identityDialog: boolean, selectedToolkit: string | null, toggleToolkit: (toolkit: string) => void; }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -50,9 +74,19 @@ export function Toolbar(props: { identityDialog: boolean, selectedToolkit: strin
   const showGraphics = useAccessorValue(() => sceneSettings.graphics);
 
   const { data } = useSuspenseQuery(webStyleGroupListQueryOptions());
+  const { data: settings } = useSuspenseQuery(useSettingsQueryOptions());
+  const buildingFootprintLayer = useMemo(
+    () =>
+      new FeatureLayer({
+        portalItem: { id: settings.buildingFootprintsItemId },
+      }),
+    [settings.buildingFootprintsItemId],
+  );
 
   const dynamicToolkits = Toolkits
     .filter(toolkit => toolkit.tools == null && toolkit.id !== 'gltf');
+  const dynamicElevationMode =
+    dynamicToolkits[0]?.elevationMode ?? "relative-to-scene";
 
   const dynamicToolkitPortalItems = dynamicToolkits.map(toolkit => [
     toolkit,
@@ -106,7 +140,7 @@ export function Toolbar(props: { identityDialog: boolean, selectedToolkit: strin
           ))
         }
       </GraphicsLayer>
-      <GraphicsLayer key={isRootRoute ? 'reset-relative-to-scene' : 'draw-relative-to-scene'} hidden={!showGraphics} elevationMode="relative-to-scene">
+      <GraphicsLayer key={isRootRoute ? 'reset-relative-to-scene' : 'draw-relative-to-scene'} hidden={!showGraphics} elevationMode={dynamicElevationMode} title="points">
         {
           dynamicToolkitPortalItems.map(([toolkit, styleGroup]) => (
             <Toolkit
@@ -121,7 +155,12 @@ export function Toolbar(props: { identityDialog: boolean, selectedToolkit: strin
                 <Suspense>
                   {
                     styleGroup.map(style => (
-                      <DynamicTools key={style.id} item={style} toolkit={toolkit} />
+                      <DynamicTools
+                        key={style.id}
+                        item={style}
+                        toolkit={toolkit}
+                        buildingFootprintLayer={buildingFootprintLayer}
+                      />
                     ))
                   }
                 </Suspense>
@@ -131,16 +170,18 @@ export function Toolbar(props: { identityDialog: boolean, selectedToolkit: strin
         }
       </GraphicsLayer>
 
-      <Submission
+      {/* <Submission
         onOpen={() => {
           if (props.selectedToolkit) props.toggleToolkit(props.selectedToolkit);
         }}
-      />
+      /> */}
     </div>
   )
 }
 
-function useTool(props: EditorToolConfig) {
+function useTool(
+  props: EditorToolConfig & { buildingFootprintLayer?: FeatureLayer },
+) {
   const view = useSceneView();
   const layer = useGraphicsContext();
   const editor = useEditor();
@@ -160,7 +201,16 @@ function useTool(props: EditorToolConfig) {
         view,
         layer,
         symbol: props.symbol,
-        boundary
+        boundary,
+        validatePoint:
+          props.toolkit === "trees"
+            ? (point) => {
+                if (!props.buildingFootprintLayer) {
+                  throw new Error("The building footprint layer is not configured.");
+                }
+                return isValidTreePlacement(point, props.buildingFootprintLayer);
+              }
+            : undefined,
       })
 
       editor.applyOperation(operation);
@@ -233,7 +283,11 @@ function Toolkit(props: PropsWithChildren<{
   )
 }
 
-function GridButtonToolTrigger(props: PropsWithChildren<EditorToolConfig>) {
+function GridButtonToolTrigger(
+  props: PropsWithChildren<
+    EditorToolConfig & { buildingFootprintLayer?: FeatureLayer }
+  >,
+) {
   const { start, isActive } = useTool(props);
 
   return (
@@ -253,11 +307,21 @@ function BarButtonToolTrigger(props: EditorToolConfig) {
   )
 }
 
-function DynamicTools(props: { toolkit: ToolkitConfig, item: PortalItem }) {
+function DynamicTools(props: {
+  toolkit: ToolkitConfig;
+  item: PortalItem;
+  buildingFootprintLayer: FeatureLayer;
+}) {
   const { data } = useSuspenseQuery(webStyleGroupItemsQueryOptions(props.item))
+  const styles =
+    props.toolkit.id === "trees"
+      ? data.filter((style) =>
+          visibleTreeSpecies.has(style.name.trim().toLowerCase()),
+        )
+      : data;
 
   return (
-    data.map(style => (
+    styles.map(style => (
       <GridButtonToolTrigger
         key={style.name}
         id={style.name}
@@ -265,11 +329,115 @@ function DynamicTools(props: { toolkit: ToolkitConfig, item: PortalItem }) {
         symbol={style.symbol}
         toolkit={props.toolkit.id}
         drawingMode={props.toolkit.drawingMode}
+        buildingFootprintLayer={props.buildingFootprintLayer}
       >
-        <img src={style.thumbnail} alt={style.name} />
+        <img
+          src={style.thumbnail}
+          alt=""
+          className="h-[50px] w-[50px] object-contain opacity-100 drop-shadow-sm"
+        />
+        <span className="w-full truncate text-center text-[10px] leading-3">
+          {style.name}
+        </span>
       </GridButtonToolTrigger>
     ))
   )
+}
+
+async function isValidTreePlacement(
+  point: Point,
+  footprintLayer: FeatureLayer,
+) {
+  const spatialReference = point.spatialReference;
+  if (spatialReference == null) {
+    throw new Error("The tree placement has no spatial reference.");
+  }
+
+  const footprints = await getBuildingFootprints(
+    footprintLayer,
+    spatialReference,
+  );
+  if (!geodesicBufferOperator.geodesicBufferIsLoaded()) {
+    await geodesicBufferOperator.geodesicBufferLoad();
+  }
+
+  const clearanceArea = geodesicBufferOperator.geodesicBufferExecute(
+    point,
+    10,
+    { unit: "feet" },
+  );
+  if (!clearanceArea) {
+    throw new Error("Could not create the 10-foot building clearance area.");
+  }
+
+  return !footprints.some((footprint) =>
+    intersectsOperator.intersectsExecute(clearanceArea, footprint),
+  );
+}
+
+async function getBuildingFootprints(
+  layer: FeatureLayer,
+  spatialReference: SpatialReference,
+) {
+  let cacheBySpatialReference = buildingFootprintsCache.get(layer);
+  if (cacheBySpatialReference == null) {
+    cacheBySpatialReference = new Map();
+    buildingFootprintsCache.set(layer, cacheBySpatialReference);
+  }
+
+  const cacheKey = JSON.stringify(spatialReference.toJSON());
+  const cachedFootprints = cacheBySpatialReference.get(cacheKey);
+  if (cachedFootprints != null) return cachedFootprints;
+
+  const request = queryBuildingFootprints(layer, spatialReference);
+  const cachedRequest = request.catch((error: unknown) => {
+    cacheBySpatialReference.delete(cacheKey);
+    throw error;
+  });
+  cacheBySpatialReference.set(cacheKey, cachedRequest);
+  return cachedRequest;
+}
+
+async function queryBuildingFootprints(
+  layer: FeatureLayer,
+  spatialReference: SpatialReference,
+) {
+  await layer.load();
+  if (layer.geometryType !== "polygon") {
+    throw new Error(
+      "The configured building footprint layer must contain polygons.",
+    );
+  }
+
+  const pageSize = 1000;
+  const query = layer.createQuery();
+  query.returnGeometry = true;
+  query.outFields = [layer.objectIdField];
+  query.outSpatialReference = spatialReference;
+  query.num = pageSize;
+  query.orderByFields = [layer.objectIdField];
+
+  const footprints: Polygon[] = [];
+  while (true) {
+    query.start = footprints.length;
+    const result = await layer.queryFeatures(query);
+    for (const feature of result.features) {
+      if (!(feature.geometry instanceof Polygon)) {
+        throw new Error(
+          "The configured building footprint layer returned a non-polygon feature.",
+        );
+      }
+      footprints.push(feature.geometry);
+    }
+
+    if (result.features.length < pageSize) break;
+  }
+
+  if (footprints.length === 0) {
+    throw new Error("The building footprint layer returned no polygons.");
+  }
+
+  return footprints;
 }
 
 function Icon(props: ComponentProps<typeof FontAwesomeIcon>) {

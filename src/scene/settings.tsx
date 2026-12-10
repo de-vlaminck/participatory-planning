@@ -21,6 +21,7 @@ interface Settings {
   planningArea: [x: number, y: number][],
   planningAreaName: string;
   webSceneId: string;
+  buildingFootprintsItemId: string;
 }
 
 function isSettings(object: unknown): object is Settings {
@@ -29,8 +30,14 @@ function isSettings(object: unknown): object is Settings {
   const hasPlanningArea = 'planningArea' in object;
   const hasPlanningAreaName = 'planningAreaName' in object;
   const hasWebSceneId = 'webSceneId' in object;
+  const hasBuildingFootprintsItemId = 'buildingFootprintsItemId' in object;
 
-  if (!hasPlanningArea || !hasPlanningAreaName || !hasWebSceneId) return false;
+  if (
+    !hasPlanningArea ||
+    !hasPlanningAreaName ||
+    !hasWebSceneId ||
+    !hasBuildingFootprintsItemId
+  ) return false;
 
   const isPlanningAreaPolygonRing =
     Array.isArray(object.planningArea) &&
@@ -38,7 +45,11 @@ function isSettings(object: unknown): object is Settings {
       item => Array.isArray(item) && typeof item[0] === 'number' && typeof item[1] === 'number'
     )
 
-  return isPlanningAreaPolygonRing && typeof object.planningAreaName === 'string' && typeof object.webSceneId === 'string';
+  return isPlanningAreaPolygonRing &&
+    typeof object.planningAreaName === 'string' &&
+    typeof object.webSceneId === 'string' &&
+    typeof object.buildingFootprintsItemId === 'string' &&
+    object.buildingFootprintsItemId.length > 0;
 }
 
 export class SettingsValidationError extends Error { }

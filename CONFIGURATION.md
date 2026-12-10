@@ -15,7 +15,8 @@ The settings parameter is expected to be a URL pointing to JSON file with the fo
     [-10386342.06150109, 5615368.682944138]
   ],
   "planningAreaName": "Lake of the Isles, Minneapolis, MN",
-  "webSceneId": "a6ce9a79990e491c965028da5e58fb92"
+  "webSceneId": "a6ce9a79990e491c965028da5e58fb92",
+  "buildingFootprintsItemId": "your-building-footprints-feature-service-item-id"
 }
 ```
 
@@ -25,6 +26,7 @@ The settings parameter is expected to be a URL pointing to JSON file with the fo
    1. Create a [Webscene in ArcGIS Online](https://doc.arcgis.com/en/arcgis-online/get-started/get-started-with-scenes.htm)
    2. Add a [SceneLayer](https://developers.arcgis.com/javascript/latest/api-reference/esri-layers-SceneLayer.html) with existing buildings in and around planning area.
    3. Capture a few slides with different perspectives of the planning area, they will show up at the upper navigation menu in the app
+4. `buildingFootprintsItemId` must point to a queryable polygon Feature Service containing all relevant building footprints. The app retrieves and caches the footprints in the browser, then rejects tree placements within 10 feet of any footprint. If the service cannot return its footprints, tree placement is blocked rather than accepted without a clearance check.
 
 A simple way of providing your own settings file is using [GitHub Gist](https://gist.github.com/) and passing the Gist's URL (raw version) to the app. This is an example for a planning area in Zug, Switzerland:
 

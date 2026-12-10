@@ -30,6 +30,7 @@ import { useEditor } from "../../editor/editor";
 type GraphicsLayerProps = PropsWithChildren<{
   hidden?: boolean;
   elevationMode?: NonNullable<ArcgisGraphicsLayer["elevationInfo"]>["mode"];
+  title?: string;
 }>;
 export const GraphicsLayer = forwardRef<
   ArcgisGraphicsLayer,
@@ -44,9 +45,10 @@ export const GraphicsLayer = forwardRef<
     const elevationMode = props.elevationMode ?? "absolute-height";
     layer.elevationInfo = { mode: elevationMode };
 
-    if (elevationMode === "relative-to-scene") layer.title = "points";
-    if (elevationMode !== "relative-to-scene") layer.title = "shapes";
-  }, [layer, props.elevationMode, props.hidden]);
+    layer.title =
+      props.title ??
+      (elevationMode === "relative-to-scene" ? "points" : "shapes");
+  }, [layer, props.elevationMode, props.hidden, props.title]);
 
   useLayoutEffect(() => {
     scene.layers.add(layer);

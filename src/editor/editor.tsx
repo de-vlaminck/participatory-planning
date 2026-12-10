@@ -243,11 +243,13 @@ function createPoint({
   layer,
   symbol,
   boundary,
+  validatePoint,
 }: {
   view: SceneView;
   layer: GraphicsLayer;
   symbol: Symbol;
   boundary?: Polygon;
+  validatePoint?: (point: Point) => Promise<boolean>;
 }) {
   const operation = new Operation((complete, cancel) => {
     const sketch = createSketchViewModel({
@@ -280,7 +282,49 @@ function createPoint({
     sketch.on("create", (event) => {
       if (event.state === "complete") {
         if (event.graphic == null) cancel();
-        else complete({ graphics: [event.graphic] });
+        else if (validatePoint == null) complete({ graphics: [event.graphic] });
+        else {
+          const graphic = event.graphic;
+          const point = graphic.geometry;
+          if (!(point instanceof Point)) {
+            cancel();
+            console.error(
+              "Point sketch completed without point geometry.",
+              graphic,
+            );
+            return;
+          }
+
+          void validatePoint(point).then(
+            (isValid) => {
+              if (isValid) {
+                view.closePopup();
+                complete({ graphics: [graphic] });
+                return;
+              }
+
+              layer.remove(graphic);
+              showPlacementMessage(
+                view,
+                point,
+                "Too close to a building",
+                "Place trees at least 10 feet away from an Improved buildings footprint.",
+              );
+              sketch.create("point");
+            },
+            (error: unknown) => {
+              console.error("Could not verify tree placement clearance.", error);
+              layer.remove(graphic);
+              showPlacementMessage(
+                view,
+                point,
+                "Placement check unavailable",
+                "Building clearance could not be verified. Please try again.",
+              );
+              sketch.create("point");
+            },
+          );
+        }
       }
       if (event.state === "cancel") cancel();
     });
@@ -293,6 +337,17 @@ function createPoint({
   });
 
   return operation;
+}
+
+function showPlacementMessage(
+  view: SceneView,
+  point: Point,
+  title: string,
+  content: string,
+) {
+  void view.openPopup({ location: point, title, content }).catch((error) => {
+    console.error("Could not show placement feedback.", error);
+  });
 }
 
 function createPolygon({
@@ -366,11 +421,13 @@ export function createGeometry({
   layer,
   symbol,
   boundary,
+  validatePoint,
 }: {
   view: SceneView;
   layer: GraphicsLayer;
   symbol: Symbol;
   boundary?: Polygon;
+  validatePoint?: (point: Point) => Promise<boolean>;
 }) {
   switch (symbol.type) {
     case "cim":
@@ -382,7 +439,7 @@ export function createGeometry({
     case "text":
     case "point-3d":
     case "web-style":
-      return createPoint({ view, layer, symbol, boundary });
+      return createPoint({ view, layer, symbol, boundary, validatePoint });
     case "simple-line":
     case "line-3d":
       return createPolyline({ view, layer, symbol });

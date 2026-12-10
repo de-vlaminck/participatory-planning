@@ -32,7 +32,7 @@ export const Toolkits: ToolkitConfig[] = [
   {
     id: "trees",
     name: 'Trees',
-    elevationMode: 'relative-to-scene',
+    elevationMode: 'on-the-ground',
     closeWhenActive: true,
     icon: FA.faTree,
     drawingMode: 'continuous'

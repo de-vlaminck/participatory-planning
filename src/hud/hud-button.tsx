@@ -30,7 +30,7 @@ export function HUDEndButton(props: ButtonProps) {
   )
 }
 
-export const ToolkitButton = forwardRef<HTMLButtonElement, PropsWithChildren<{ onPress: () => void; isActive: boolean }>>((props, ref) => {
+export const ToolkitButton = forwardRef<HTMLButtonElement, PropsWithChildren<{ onPress?: () => void; isActive?: boolean }>>((props, ref) => {
   return (
     <Button
       ref={ref}
@@ -64,7 +64,7 @@ export function GridButton(props: PropsWithChildren<{ isActive: boolean; onPress
     <Button
       onPress={props.onPress}
       data-selected={props.isActive}
-      className="flex p-2 -m-2 h-[65px] aspect-square rounded-md bg-white/20 hover:bg-white/50 focus-visible:bg-white/50 data-[selected=true]:bg-white/30 data-[selected=true]:text-sky-700"
+      className="flex h-[82px] w-[82px] -m-2 flex-col items-center justify-center gap-1 rounded-md bg-white/60 p-1 text-slate-900 hover:bg-white/80 focus-visible:bg-white/80 data-[selected=true]:bg-white/70 data-[selected=true]:text-sky-700"
     >
       {props.children}
     </Button>

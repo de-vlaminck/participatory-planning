@@ -16,7 +16,7 @@
 import { Button, Heading } from "react-aria-components";
 import { HUDModal } from "../hud-modal";
 import { useMatch, useSearchParams } from "react-router-dom";
-import { HUDEndButton } from "../hud-button";
+import { ToolkitButton } from "../hud-button";
 import { PropsWithChildren } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import {
@@ -26,6 +26,8 @@ import {
 import { ErrorBoundary, FallbackProps } from "react-error-boundary";
 import { useSearchPreservingNavigate } from "../../utilities/hooks";
 import thumbnailUrl from "../../../treemap.jpg";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faRotateLeft } from "@fortawesome/free-solid-svg-icons";
 
 function InvalidSettinsgBoundary(props: FallbackProps) {
   const [, setParams] = useSearchParams();
@@ -73,7 +75,15 @@ export function NewPlanModal() {
           });
         }
       }}
-      trigger={<HUDEndButton>New plan</HUDEndButton>}
+      trigger={
+        <ToolkitButton>
+          <FontAwesomeIcon
+            icon={faRotateLeft}
+            className="h-[25px] aspect-square"
+          />
+          <span className="text-xs">Reset</span>
+        </ToolkitButton>
+      }
     >
       {({ close }) => (
         <ErrorBoundary FallbackComponent={InvalidSettinsgBoundary}>
