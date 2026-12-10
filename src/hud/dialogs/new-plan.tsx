@@ -113,7 +113,7 @@ function NewPlan(props: { onStart: () => void; onSkip: () => void }) {
       </figure>
       <div className="flex flex-col gap-4">
         <Heading slot="title" className="text-xl">
-          Tree Request
+          Tree Planner
         </Heading>
         <ul className="list-disc ps-8 flex flex-col gap-1">
           <li>
