@@ -144,7 +144,7 @@ function NewPlan(props: { onStart: () => void; onSkip: () => void }) {
             }}
             className="p-2 bg-sky-600 text-white rounded-lg"
           >
-            Start planning
+            Start
           </Button>
         </div>
       </div>
